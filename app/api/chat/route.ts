@@ -152,7 +152,7 @@ function classifyError(error: unknown): ClassifiedError {
     }
 
     if (raw.includes('503') || raw.includes('UNAVAILABLE') || raw.includes('high demand') || raw.includes('500') || raw.includes('INTERNAL')) {
-        return { status: 503, message: '模型服务暂时不可用，可能是上游拥塞或网络波动。请稍后重试。', isTransient: true }
+        return { status: 503, message: 'Gemini 模型当前繁忙或暂时不可用，系统已进行有限次数的自动重试。若仍失败，可以点击“重新生成”。', isTransient: true }
     }
 
     if (raw.includes('401') || raw.includes('API key not valid') || raw.includes('PERMISSION_DENIED')) {
@@ -289,6 +289,13 @@ export async function POST(req: Request) {
             model: activeModel,
             history: chatHistory,
             config: {
+                httpOptions: {
+                    retryOptions: {
+                        attempts: 3,
+                        initialDelay: 1,
+                        maxDelay: 8,
+                    },
+                },
                 abortSignal: abortController.signal,
                 systemInstruction: currentSystemPrompt,
                 maxOutputTokens: thinkingEnabled ? 32768 : 8192,

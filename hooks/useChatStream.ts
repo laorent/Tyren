@@ -251,7 +251,14 @@ export function useChatStream({ messages, setMessages, searchEnabled, thinkingEn
                 setMessages(prev =>
                     prev.map(msg =>
                         msg.id === assistantMessageId
-                            ? { ...msg, content: `⚠️ 故障：${errorMessage}` }
+                            ? {
+                                ...msg,
+                                content: accumulatedContent
+                                    ? `${accumulatedContent}\n\n⚠️ 回复中断：${errorMessage}`
+                                    : `⚠️ 故障：${errorMessage}`,
+                                ...(accumulatedThought ? { thought: accumulatedThought } : {}),
+                                ...(latestGrounding !== undefined ? { grounding: latestGrounding } : {}),
+                            }
                             : msg
                     )
                 );
