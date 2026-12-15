@@ -1,77 +1,128 @@
-# Tyren AI Assistant
+<div align="center">
+  <img src="public/icon-512.svg" alt="Tyren logo" width="104" />
+  <h1>Tyren</h1>
+  <p>一个可以自行部署的 Gemini AI 对话应用</p>
+  <p>
+    <img src="https://img.shields.io/badge/Next.js-16-black?logo=next.js" alt="Next.js 16" />
+    <img src="https://img.shields.io/badge/React-19-149eca?logo=react" alt="React 19" />
+    <img src="https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/Node.js-22%2B-339933?logo=nodedotjs" alt="Node.js 22 or newer" />
+  </p>
+</div>
 
-Tyren 是一个**高性能**的 AI 对话助手，基于 **Next.js 16 (App Router)**、**React 19** 和 **Google Gemini API** 构建。常规对话模型可通过 `GEMINI_MODEL` 自定义；思考模式默认使用 `gemini-3.7-flash`，并提供流式对话、联网搜索、图片输入和 PWA 支持。
+Tyren 使用 Next.js App Router 和 Google Gemini API，提供流式对话、思考模式、Google Search grounding、图片输入和可安装的 PWA 界面。聊天记录保存在当前浏览器的 IndexedDB 中，不需要单独部署数据库。
 
-## 🚀 核心功能
+## 功能
 
-### 🧠 深度思考模式 (Thinking Mode)
-- **思考内容实时流**: 开启“深度思考”开关后，后端将调用指定的思考模型，并在模型返回 `thought` 内容时实时展示。
-- **折叠式 UI**: 推理过程默认以精致的折叠块呈现，支持随时展开复核 AI 的逻辑。
-- **Gemini 3.7 深度思考**: 开启“深度思考”时默认使用 `gemini-3.7-flash` 的 `high` 推理等级并实时展示模型摘要。可通过环境变量将其调整为 `low`、`medium` 或 `high`。
-- **模型自定义**: 常规对话完全由 `GEMINI_MODEL` 决定，不会附加 Gemini 3.7 专属参数；思考模式可单独通过 `GEMINI_THINKING_MODEL` 配置。
-- **重新生成回答**: 当请求失败或对最后一条回答不满意时，可点击“重新生成”按钮，用同一条用户消息重新生成回答。
+| 功能 | 说明 |
+| --- | --- |
+| 流式对话 | 实时显示 Gemini 回复；支持停止生成、重新生成，并在流中断时保留已收到的部分回复。 |
+| 思考模式 | 可切换思考模式，显示模型返回的思考内容；模型和推理等级可通过环境变量配置。 |
+| 联网搜索 | 可为请求开启 Google Search grounding，并在回答中展示来源和相关搜索词。 |
+| 图片输入 | 每条消息最多添加 5 张图片；浏览器会缩放并压缩图片后再发送。 |
+| 内容渲染 | 支持 Markdown、GFM 表格、数学公式、代码语法高亮，以及代码复制和下载。 |
+| 本地历史 | 在浏览器 IndexedDB 保存当前会话，刷新页面后可继续查看。 |
+| PWA 与主题 | 支持安装到设备、亮色/暗色主题和基础离线页面回退。聊天 API 本身仍需网络连接。 |
 
-### 🎨 现代极简主义设计
-- **卡片式代码块**: 采用类 ChatGPT 的极简视觉风格，支持 **代码高亮、行号显示、一键复制与一键下载**。
-- **PWA 支持**:
-  - **定制 3D 资产**: 具备高度视觉冲击力的立构几何 PWA 图标。
-  - **强制更新机制**: 内置 Service Worker 强推更新逻辑，确保用户始终运行最新版本。
-- **Hydration 优化**: 彻底消除水合警告，首屏秒开，支持智能主题（亮色/暗色）无缝切换。
+## 工作方式
 
-### 🛡️ 工业级安全与隐私
-- **HMAC-SHA256 签名授权**: 采用基于 `WEB_ACCESS_PASSWORD` 派生密钥的 HMAC-SHA256 Token 签发与校验机制，Token 默认有效期为 24 小时，可通过 `AUTH_TOKEN_TTL_HOURS` 调整；配合常量时间密码比对与按 IP 限流防御暴力破解。
-- **服务端强校验**: 全链路异步 Token 验证，确保 API 安全性。
-- **零阻塞本地存储**: 使用 **IndexedDB** 持久化聊天历史，避免 localStorage 的 5MB 限制与主线程阻塞问题。当前实现会保留上传图片数据，以便刷新后恢复完整会话。
+```mermaid
+flowchart LR
+    User[浏览器用户] --> UI[Next.js / React 聊天界面]
+    UI --> Hooks[流处理与历史 Hooks]
+    Hooks --> API[Next.js Route Handlers]
+    API --> Gemini[Google Gemini API]
+    Hooks --> IDB[(浏览器 IndexedDB)]
+    SW[Service Worker] --> Cache[(浏览器缓存)]
+    UI -. 注册 .-> SW
+```
 
-### 🌐 联网与渲染优化
-- **Google 搜索集成**: 深度集成 Grounding 联网搜索，显示精准的来源信息与引用链接。
-- **高性能渲染**: 针对流式传输优化的 Markdown 引擎，支持 **KaTeX 数学公式、GitHub 表格、GFM 规范**。内置独立 `ErrorBoundary` 容错机制，降低渲染异常导致页面崩溃的风险。
-- **SSE 缓冲解析**: 前端对流式响应做缓冲与节流更新，减少跨 chunk 解析问题和频繁重渲染。
+登录、聊天和 Gemini 调用由 Next.js Route Handlers 处理。聊天内容会发送到部署此应用的服务端，再由服务端请求 Gemini；聊天历史则保存在用户浏览器中。项目没有服务端聊天数据库或多设备云端同步。
 
----
+## 本地运行
 
-## ⚒️ 快速部署 (Vercel)
+### 环境要求
 
-聊天接口使用 Node.js Runtime（`maxDuration = 120`），项目可部署到 Vercel，只需以下三步：
+- Node.js 22 或更新版本
+- npm
+- Google Gemini API Key
 
-1. **Fork** 仓库并导入 Vercel。
-2. 在 Vercel Dashboard 中配置以下环境变量：
-
-| 变量名 | 必填 | 描述 | 示例值 |
-| :--- | :--- | :--- | :--- |
-| `GEMINI_API_KEY` | ✅ | [Google AI Studio](https://aistudio.google.com/) 获取 | `AIza...` |
-| `WEB_ACCESS_PASSWORD` | ✅ | 网页访问密码（后台会自动加盐哈希） | `建议12位以上` |
-| `AUTH_TOKEN_TTL_HOURS` | ❌ | 登录 Token 有效期（小时） | `24` |
-| `GEMINI_MODEL` | ❌ | 常规对话使用的自定义模型 | `gemini-2.5-flash` |
-| `GEMINI_THINKING_MODEL` | ❌ | 思考模式使用的模型；未配置时使用 `gemini-3.7-flash` | `gemini-3.7-flash` |
-| `GEMINI_THINKING_LEVEL` | ❌ | 思考模式的推理等级，只支持 `low`、`medium`、`high` | `high` |
-
-3. **Deploy**！访问你的自定义域名即可开始对话。
-
----
-
-## 💻 本地开发指南
-
-项目要求 **Node.js 22 或更高版本**。
+### 安装
 
 ```bash
-# 1. 复制示例环境配置
-cp .env.example .env
+git clone https://github.com/laorent/Tyren.git
+cd Tyren
+npm ci
+```
 
-# 2. 安装项目依赖
-npm install
+复制环境变量模板。PowerShell：
 
-# 3. 开启开发服务器
+```powershell
+Copy-Item .env.example .env.local
+```
+
+macOS / Linux：
+
+```bash
+cp .env.example .env.local
+```
+
+编辑 `.env.local`，至少填写 `GEMINI_API_KEY` 和 `WEB_ACCESS_PASSWORD`，然后启动：
+
+```bash
 npm run dev
 ```
 
----
+打开 [http://localhost:3000](http://localhost:3000)。
 
-## 📱 PWA 安装说明
+## 环境变量
 
-1. **iOS (Safari)**: 点击底部 "分享" 按钮 -> "添加到主屏幕"。
-2. **Android (Chrome)**: 点击右上角菜单 -> "添加到主屏幕"。
-3. **PC (Chrome/Edge)**: 点击地址栏右侧的安装图标。
+| 变量 | 必填 | 默认值 | 用途 |
+| --- | :---: | --- | --- |
+| `GEMINI_API_KEY` | 是 | — | 服务端调用 Gemini 所需的 API Key。 |
+| `WEB_ACCESS_PASSWORD` | 是 | — | 访问 Tyren 登录页面时使用的密码。 |
+| `AUTH_TOKEN_TTL_HOURS` | 否 | `24` | 登录 Token 的有效时长，单位为小时。 |
+| `GEMINI_MODEL` | 否 | `gemini-2.5-flash` | 普通对话使用的模型。 |
+| `GEMINI_THINKING_MODEL` | 否 | `gemini-3.7-flash` | 思考模式使用的模型。 |
+| `GEMINI_THINKING_LEVEL` | 否 | `high` | 思考模式等级，可设为 `low`、`medium` 或 `high`。 |
 
----
-*Built with passion using Next.js 16, React 19, & Google Gemini.*
+请勿将真实 Key 或密码提交到 Git。`.env*` 文件已由 `.gitignore` 忽略，`.env.example` 仅包含占位值。
+
+## 部署到 Vercel
+
+1. 将仓库导入 Vercel。
+2. 在项目的 **Settings → Environment Variables** 中配置 `GEMINI_API_KEY` 与 `WEB_ACCESS_PASSWORD`，并按需配置模型和 Token 有效期。
+3. 部署项目并访问分配的域名。
+
+聊天 Route Handler 使用 Node.js Runtime，并声明最长执行时间为 120 秒。Service Worker 会在非 localhost 主机注册；它不会缓存 `/api/` 请求。部署后若模型返回 429 或 503，请检查 Gemini 配额、模型可用性和 Vercel 函数日志。
+
+## 图片限制
+
+- 每条消息最多 5 张图片。
+- 浏览器端原始图片上限为每张 10 MiB；图片会缩放到最长边不超过 1200 像素，并转换为 JPEG 或 WebP。
+- 服务端仍会校验压缩后的图片数据：单张最多 4 MiB，每个请求图片总量最多 12 MiB。
+
+客户端压缩便于减少请求体积；服务端校验才是最终限制。
+
+## 常用命令
+
+```bash
+npm run dev    # 本地开发
+npm run lint   # ESLint 检查
+npm run build  # 生产构建
+npm start      # 启动生产构建
+```
+
+## 项目结构
+
+```text
+app/                 页面、根布局和 API Route Handlers
+components/          聊天、消息、输入和主题组件
+hooks/               流式响应与聊天历史状态
+lib/                 类型、认证和 IndexedDB 存储
+public/              PWA 图标、manifest 和 Service Worker
+```
+
+## PWA 与离线行为
+
+在支持 PWA 的浏览器中，可以通过浏览器菜单将 Tyren 安装到设备。Service Worker 会缓存应用外壳和静态资源，并为导航请求提供离线回退；发送消息、登录和模型生成仍需要网络连接。
