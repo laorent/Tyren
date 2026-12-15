@@ -22,7 +22,7 @@ export default function ChatInterface() {
     const clearButtonRef = useRef<HTMLButtonElement>(null)
     const cancelClearButtonRef = useRef<HTMLButtonElement>(null)
 
-    const { messages, setMessages, clearMessages } = useChatHistory()
+    const { messages, setMessages, clearMessages, isHistoryLoaded } = useChatHistory()
     const { isLoading, sendMessage, regenerateLastResponse, stopGeneration } = useChatStream({
         messages,
         setMessages,
@@ -214,6 +214,7 @@ export default function ChatInterface() {
                     onSend={sendMessage}
                     content={inputValue}
                     onContentChange={setInputValue}
+                    canSend={isHistoryLoaded}
                     disabled={isLoading}
                     onStop={stopGeneration}
                 />

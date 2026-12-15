@@ -10,11 +10,12 @@ interface InputAreaProps {
     onSend: (content: string, images: string[]) => void
     content: string
     onContentChange: (content: string) => void
+    canSend: boolean
     disabled: boolean
     onStop: () => void
 }
 
-export default function InputArea({ onSend, content, onContentChange, disabled, onStop }: InputAreaProps) {
+export default function InputArea({ onSend, content, onContentChange, canSend, disabled, onStop }: InputAreaProps) {
     const [images, setImages] = useState<string[]>([])
     const [error, setError] = useState<string | null>(null)
     const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -28,7 +29,7 @@ export default function InputArea({ onSend, content, onContentChange, disabled, 
     }, [content])
 
     const handleSend = () => {
-        if ((!content.trim() && images.length === 0) || disabled) return
+        if (!canSend || (!content.trim() && images.length === 0) || disabled) return
 
         if (images.length > MAX_IMAGES_PER_MESSAGE) {
             setError(`单条消息最多支持 ${MAX_IMAGES_PER_MESSAGE} 张图片，请移除多余图片后再发送。`)
@@ -282,7 +283,7 @@ export default function InputArea({ onSend, content, onContentChange, disabled, 
                         type="button"
                         className={styles.sendButton}
                         onClick={handleSend}
-                        disabled={!content.trim() && images.length === 0}
+                        disabled={!canSend || (!content.trim() && images.length === 0)}
                         aria-label="发送消息"
                         title="发送消息"
                     >
