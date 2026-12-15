@@ -14,6 +14,7 @@ const IDLE_SAVE_DEBOUNCE_MS = 800;
 const STREAMING_SAVE_DEBOUNCE_MS = 2500;
 const MAX_STREAMING_WAIT_MS = 5000;
 const RAPID_UPDATE_WINDOW_MS = 1000;
+const FAILED_SAVE_RETRY_MS = 1000;
 
 export interface UseChatHistoryOptions {
     isStreaming?: boolean;
@@ -66,11 +67,13 @@ export function useChatHistory(options: UseChatHistoryOptions = {}) {
     const [isHistoryLoaded, setIsHistoryLoaded] = useState(false);
 
     const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const flushSaveRef = useRef<() => void>(() => {});
     const loadGenerationRef = useRef(0);
     const isHistoryLoadedRef = useRef(false);
     const latestMessagesRef = useRef<Message[]>([]);
     const lastPersistedMessagesRef = useRef<Message[] | null>(null);
     const pendingSaveRef = useRef(false);
+    const saveInFlightRef = useRef(false);
     const dirtySinceRef = useRef<number | null>(null);
     const lastUpdateTimestampRef = useRef(0);
     const wasStreamingRef = useRef(false);
@@ -87,25 +90,52 @@ export function useChatHistory(options: UseChatHistoryOptions = {}) {
         if (!isHistoryLoadedRef.current) return;
 
         const snapshot = latestMessagesRef.current;
-        pendingSaveRef.current = false;
-        dirtySinceRef.current = null;
 
         if (lastPersistedMessagesRef.current && areMessagesEqual(snapshot, lastPersistedMessagesRef.current)) {
+            pendingSaveRef.current = false;
+            dirtySinceRef.current = null;
             return;
         }
 
-        lastPersistedMessagesRef.current = snapshot;
-
-        if (snapshot.length > 0) {
-            saveChatHistory(snapshot).catch((e) => {
-                console.warn('[useChatHistory] Failed to save:', e);
-            });
-        } else {
+        if (snapshot.length === 0) {
+            pendingSaveRef.current = false;
+            dirtySinceRef.current = null;
+            lastPersistedMessagesRef.current = snapshot;
             clearChatHistory().catch((e) => {
                 console.warn('[useChatHistory] Failed to clear:', e);
             });
+            return;
         }
+
+        pendingSaveRef.current = true;
+        if (saveInFlightRef.current) return;
+        saveInFlightRef.current = true;
+
+        saveChatHistory(snapshot)
+            .then(() => {
+                lastPersistedMessagesRef.current = snapshot;
+                if (areMessagesEqual(latestMessagesRef.current, snapshot)) {
+                    pendingSaveRef.current = false;
+                    dirtySinceRef.current = null;
+                } else {
+                    clearSaveTimer();
+                    saveTimerRef.current = setTimeout(() => flushSaveRef.current(), 0);
+                }
+            })
+            .catch((e) => {
+                console.warn('[useChatHistory] Failed to save:', e);
+                pendingSaveRef.current = true;
+                clearSaveTimer();
+                saveTimerRef.current = setTimeout(() => flushSaveRef.current(), FAILED_SAVE_RETRY_MS);
+            })
+            .finally(() => {
+                saveInFlightRef.current = false;
+            });
     }, [clearSaveTimer]);
+
+    useEffect(() => {
+        flushSaveRef.current = flushSave;
+    }, [flushSave]);
 
     // ---- Flush pending changes on page hide / unload / unmount ----
     useEffect(() => {

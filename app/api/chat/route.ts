@@ -163,7 +163,7 @@ function classifyError(error: unknown): ClassifiedError {
         return { status: 404, message: '未找到当前配置的模型。请检查 GEMINI_MODEL 或 GEMINI_THINKING_MODEL 是否可用。', isTransient: false }
     }
 
-    if (raw.includes('finishReason: SAFETY') || raw.includes('SAFETY')) {
+    if (raw.includes('finishReason: SAFETY') || raw.includes('SAFETY') || raw.includes('prompt blocked:')) {
         return { status: 400, message: '内容因安全策略被拦截，请调整提问后再试。', isTransient: false }
     }
 
@@ -348,6 +348,11 @@ export async function POST(req: Request) {
                             break
                         }
 
+                        const promptBlockReason = chunk.promptFeedback?.blockReason
+                        if (promptBlockReason && promptBlockReason !== 'BLOCKED_REASON_UNSPECIFIED') {
+                            throw new Error(`prompt blocked: ${promptBlockReason}`)
+                        }
+
                         const candidate = chunk.candidates?.[0]
                         const parts = candidate?.content?.parts || []
                         const groundingMetadata = candidate?.groundingMetadata
@@ -365,6 +370,10 @@ export async function POST(req: Request) {
 
                         if (!isAborted && groundingMetadata && (groundingMetadata.groundingChunks?.length || groundingMetadata.webSearchQueries?.length)) {
                             safeEnqueue(`data: ${JSON.stringify({ grounding: groundingMetadata })}\n\n`)
+                        }
+
+                        if (candidate?.finishReason === 'SAFETY') {
+                            throw new Error('finishReason: SAFETY')
                         }
                     }
 

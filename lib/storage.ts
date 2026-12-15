@@ -151,6 +151,7 @@ export async function saveChatHistory(messages: Message[]): Promise<void> {
         });
     } catch (e) {
         console.warn('[Storage] Failed to save to IndexedDB:', e);
+        throw e;
     }
 }
 

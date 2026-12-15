@@ -72,6 +72,10 @@ export function useChatStream({ messages, setMessages, searchEnabled, thinkingEn
         let accumulatedContent = '';
         let accumulatedThought = '';
         let latestGrounding: GroundingMetadata | undefined;
+        let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+        let streamEnded = false;
+        let receivedDone = false;
+        let eventDataLines: string[] = [];
 
         const flushAssistantMessage = (useTransition: boolean) => {
             const applyUpdate = () => {
@@ -96,15 +100,22 @@ export function useChatStream({ messages, setMessages, searchEnabled, thinkingEn
             }
         };
 
-        const processSSELines = (lines: string[], contextLabel: string): boolean => {
+        const processSSELines = (lines: string[], contextLabel: string, flushPendingEvent = false): boolean => {
             let hasUpdates = false;
 
-            for (const rawLine of lines) {
-                const line = rawLine.trimEnd();
-                if (line.trim() === '' || !line.startsWith('data: ')) continue;
+            const dispatchEvent = () => {
+                if (eventDataLines.length === 0 || receivedDone) {
+                    eventDataLines = [];
+                    return;
+                }
 
-                const data = line.slice(6).trim();
-                if (data === '[DONE]') continue;
+                const data = eventDataLines.join('\n');
+                eventDataLines = [];
+
+                if (data === '[DONE]') {
+                    receivedDone = true;
+                    return;
+                }
 
                 try {
                     const parsed: SSEEvent = JSON.parse(data);
@@ -132,12 +143,31 @@ export function useChatStream({ messages, setMessages, searchEnabled, thinkingEn
                     }
                 } catch (e) {
                     if (e instanceof SyntaxError) {
-                        console.warn(`[Stream] ${contextLabel} parse error on line:`, line, e);
+                        console.warn(`[Stream] ${contextLabel} parse error on event:`, data, e);
                     } else {
                         throw e;
                     }
                 }
+            };
+
+            for (const rawLine of lines) {
+                const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+                if (line === '') {
+                    dispatchEvent();
+                    continue;
+                }
+                if (line.startsWith(':') || receivedDone) continue;
+
+                const separatorIndex = line.indexOf(':');
+                const field = separatorIndex === -1 ? line : line.slice(0, separatorIndex);
+                if (field !== 'data') continue;
+
+                let value = separatorIndex === -1 ? '' : line.slice(separatorIndex + 1);
+                if (value.startsWith(' ')) value = value.slice(1);
+                eventDataLines.push(value);
             }
+
+            if (flushPendingEvent) dispatchEvent();
 
             return hasUpdates;
         };
@@ -195,7 +225,7 @@ export function useChatStream({ messages, setMessages, searchEnabled, thinkingEn
                 throw new Error(await readFriendlyResponseError(response));
             }
 
-            const reader = response.body?.getReader();
+            reader = response.body?.getReader() ?? null;
             const decoder = new TextDecoder();
 
             if (!reader) throw new Error('No response body');
@@ -207,7 +237,10 @@ export function useChatStream({ messages, setMessages, searchEnabled, thinkingEn
 
             while (true) {
                 const { done, value } = await reader.read();
-                if (done) break;
+                if (done) {
+                    streamEnded = true;
+                    break;
+                }
 
                 const chunk = decoder.decode(value, { stream: true });
                 buffer += chunk;
@@ -233,13 +266,23 @@ export function useChatStream({ messages, setMessages, searchEnabled, thinkingEn
 
             // Process remaining buffer
             buffer += decoder.decode();
-            if (buffer.trim()) {
-                processSSELines(buffer.split('\n'), 'Final buffer');
+            processSSELines(buffer ? buffer.split('\n') : [], 'Final buffer', true);
+
+            if (!receivedDone) {
+                throw new Error('响应流未正常结束，请重试。');
             }
 
             // Final sync
             flushAssistantMessage(true);
         } catch (error: unknown) {
+            if (reader && !streamEnded) {
+                try {
+                    await reader.cancel(error);
+                } catch {
+                    // The stream may already have been cancelled or errored.
+                }
+            }
+
             if (error instanceof Error && error.name === 'AbortError') {
                 console.log('[Stream] Request aborted');
                 if (accumulatedContent || accumulatedThought || latestGrounding !== undefined) {
@@ -264,6 +307,11 @@ export function useChatStream({ messages, setMessages, searchEnabled, thinkingEn
                 );
             }
         } finally {
+            try {
+                reader?.releaseLock();
+            } catch {
+                // The reader may already have released its lock.
+            }
             setIsLoading(false);
             isSendingRef.current = false;
             abortControllerRef.current = null;
@@ -340,7 +388,6 @@ export function useChatStream({ messages, setMessages, searchEnabled, thinkingEn
     const stopGeneration = useCallback(() => {
         if (abortControllerRef.current) {
             abortControllerRef.current.abort();
-            setIsLoading(false);
         }
     }, []);
 
