@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import styles from './ChatInterface.module.css'
 import MessageList from '@/components/MessageList'
 import InputArea from '@/components/InputArea'
@@ -18,6 +18,9 @@ export default function ChatInterface() {
         return localStorage.getItem('tyren_thinking_enabled') === 'true'
     })
     const [inputValue, setInputValue] = useState('')
+    const [showClearConfirm, setShowClearConfirm] = useState(false)
+    const clearButtonRef = useRef<HTMLButtonElement>(null)
+    const cancelClearButtonRef = useRef<HTMLButtonElement>(null)
 
     const { messages, setMessages, clearMessages } = useChatHistory()
     const { isLoading, sendMessage, regenerateLastResponse, stopGeneration } = useChatStream({
@@ -27,10 +30,29 @@ export default function ChatInterface() {
         thinkingEnabled: isThinkingMode,
     })
 
-    const handleClearChat = () => {
-        if (confirm('确定要清除当前对话记录吗？')) {
-            clearMessages()
+    useEffect(() => {
+        if (!showClearConfirm) return
+        cancelClearButtonRef.current?.focus()
+
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                setShowClearConfirm(false)
+                clearButtonRef.current?.focus()
+            }
         }
+        window.addEventListener('keydown', handleKeyDown)
+        return () => window.removeEventListener('keydown', handleKeyDown)
+    }, [showClearConfirm])
+
+    const handleConfirmClear = () => {
+        clearMessages()
+        setShowClearConfirm(false)
+        clearButtonRef.current?.focus()
+    }
+
+    const handleCancelClear = () => {
+        setShowClearConfirm(false)
+        clearButtonRef.current?.focus()
     }
 
     const handleSelectSuggestion = (text: string) => {
@@ -92,15 +114,18 @@ export default function ChatInterface() {
 
                     <div className={styles.controls}>
                         <button
+                            type="button"
                             className={`${styles.controlButton} ${isThinkingMode ? styles.active : ''}`}
                             onClick={() => {
                                 const newState = !isThinkingMode
                                 setIsThinkingMode(newState)
                                 localStorage.setItem('tyren_thinking_enabled', String(newState))
                             }}
+                            aria-label={isThinkingMode ? '关闭深度思考' : '开启深度思考'}
+                            aria-pressed={isThinkingMode}
                             title={isThinkingMode ? '关闭深度思考' : '开启深度思考'}
                         >
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                                 <circle cx="12" cy="12" r="9" />
                                 <path d="M9 12h6m-3-3v6" transform="rotate(45 12 12)" />
                                 <path d="M12 3v2m0 14v2M3 12h2m14 0h2" opacity="0.5" />
@@ -108,22 +133,33 @@ export default function ChatInterface() {
                         </button>
 
                         <button
+                            type="button"
                             className={`${styles.controlButton} ${searchEnabled ? styles.active : ''}`}
                             onClick={() => {
                                 const newState = !searchEnabled
                                 setSearchEnabled(newState)
                                 localStorage.setItem('tyren_search_enabled', String(newState))
                             }}
+                            aria-label={searchEnabled ? '关闭联网搜索' : '开启联网搜索'}
+                            aria-pressed={searchEnabled}
                             title={searchEnabled ? '关闭联网搜索' : '开启联网搜索'}
                         >
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                                 <circle cx="12" cy="12" r="10" />
                                 <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
                             </svg>
                         </button>
 
-                        <button className={styles.controlButton} onClick={handleClearChat} title="清除对话">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <button
+                            ref={clearButtonRef}
+                            type="button"
+                            className={styles.controlButton}
+                            onClick={() => setShowClearConfirm((prev) => !prev)}
+                            aria-label="清除对话"
+                            aria-expanded={showClearConfirm}
+                            title="清除对话"
+                        >
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                                 <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                             </svg>
                         </button>
@@ -133,6 +169,35 @@ export default function ChatInterface() {
                         </div>
                     </div>
                 </div>
+
+                {showClearConfirm && (
+                    <div
+                        className={styles.clearConfirmBar}
+                        role="alertdialog"
+                        aria-labelledby="clear-chat-confirm-text"
+                    >
+                        <span id="clear-chat-confirm-text" className={styles.clearConfirmText}>
+                            确定要清除当前对话记录吗？
+                        </span>
+                        <div className={styles.clearConfirmActions}>
+                            <button
+                                ref={cancelClearButtonRef}
+                                type="button"
+                                className={styles.clearCancelButton}
+                                onClick={handleCancelClear}
+                            >
+                                取消
+                            </button>
+                            <button
+                                type="button"
+                                className={styles.clearConfirmButton}
+                                onClick={handleConfirmClear}
+                            >
+                                确认清除
+                            </button>
+                        </div>
+                    </div>
+                )}
             </header>
 
             <main className={styles.main}>

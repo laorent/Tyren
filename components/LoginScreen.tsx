@@ -90,16 +90,30 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
 
                 <form onSubmit={handleSubmit} className={styles.form}>
                     <div className={styles.inputGroup}>
+                        <label htmlFor="login-password" className={styles.srOnly}>
+                            访问密码
+                        </label>
                         <input
+                            id="login-password"
                             type="password"
                             value={password}
-                            onChange={(e) => setPassword(e.target.value)}
+                            onChange={(e) => {
+                                setPassword(e.target.value)
+                                if (error) setError('')
+                            }}
                             placeholder="请输入访问密码"
+                            autoComplete="current-password"
+                            aria-invalid={error ? 'true' : undefined}
+                            aria-describedby={error ? 'login-error' : undefined}
                             className={styles.input}
                             disabled={isLoading}
                             autoFocus
                         />
-                        {error && <p className={styles.error}>{error}</p>}
+                        {error && (
+                            <p id="login-error" className={styles.error} role="alert" aria-live="polite">
+                                {error}
+                            </p>
+                        )}
                     </div>
 
                     <div className={styles.optionsGroup}>

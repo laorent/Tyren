@@ -48,7 +48,15 @@ self.addEventListener('activate', (event) => {
 
 // ---- Fetch: strategy-based routing ----
 self.addEventListener('fetch', (event) => {
+    if (event.request.method !== 'GET') {
+        return;
+    }
+
     const url = new URL(event.request.url);
+
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        return;
+    }
 
     // 1. API requests: always network, never cache
     if (url.pathname.startsWith('/api/')) {
@@ -103,7 +111,7 @@ self.addEventListener('fetch', (event) => {
             fetch(event.request)
                 .then((response) => {
                     // Update cache with fresh navigation response
-                    if (response.ok) {
+                    if (response && response.ok && (response.type === 'basic' || response.type === 'cors')) {
                         const responseClone = response.clone();
                         caches.open(STATIC_CACHE).then((cache) => {
                             cache.put(event.request, responseClone);
@@ -112,7 +120,15 @@ self.addEventListener('fetch', (event) => {
                     return response;
                 })
                 .catch(() => {
-                    return caches.match('/') || caches.match(event.request);
+                    return caches.match(event.request).then((cached) => {
+                        return cached || caches.match('/').then((fallback) => {
+                            return fallback || new Response('Offline', {
+                                status: 503,
+                                statusText: 'Service Unavailable',
+                                headers: { 'Content-Type': 'text/plain' }
+                            });
+                        });
+                    });
                 })
         );
         return;
@@ -124,7 +140,7 @@ self.addEventListener('fetch', (event) => {
         caches.match(event.request).then((cached) => {
             const fetchPromise = fetch(event.request)
                 .then((response) => {
-                    if (response.ok) {
+                    if (response && response.ok && (response.type === 'basic' || response.type === 'cors')) {
                         const responseClone = response.clone();
                         caches.open(RUNTIME_CACHE).then((cache) => {
                             cache.put(event.request, responseClone);
@@ -132,7 +148,13 @@ self.addEventListener('fetch', (event) => {
                     }
                     return response;
                 })
-                .catch(() => cached);
+                .catch(() => {
+                    return cached || new Response('Offline', {
+                        status: 503,
+                        statusText: 'Service Unavailable',
+                        headers: { 'Content-Type': 'text/plain' }
+                    });
+                });
 
             return cached || fetchPromise;
         })

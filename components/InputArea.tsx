@@ -16,13 +16,13 @@ interface InputAreaProps {
 
 export default function InputArea({ onSend, content, onContentChange, disabled, onStop }: InputAreaProps) {
     const [images, setImages] = useState<string[]>([])
+    const [error, setError] = useState<string | null>(null)
     const textareaRef = useRef<HTMLTextAreaElement>(null)
     const fileInputRef = useRef<HTMLInputElement>(null)
 
     useEffect(() => {
         const textarea = textareaRef.current
         if (!textarea) return
-        if (content && document.activeElement !== textarea) textarea.focus()
         textarea.style.height = 'auto'
         textarea.style.height = `${Math.min(textarea.scrollHeight, 200)}px`
     }, [content])
@@ -31,15 +31,16 @@ export default function InputArea({ onSend, content, onContentChange, disabled, 
         if ((!content.trim() && images.length === 0) || disabled) return
 
         if (images.length > MAX_IMAGES_PER_MESSAGE) {
-            alert(`单条消息最多支持 ${MAX_IMAGES_PER_MESSAGE} 张图片，请移除多余图片后再发送。`)
+            setError(`单条消息最多支持 ${MAX_IMAGES_PER_MESSAGE} 张图片，请移除多余图片后再发送。`)
             return
         }
 
         if (content.length > 50000) {
-            alert(`发送已中止：输入内容达到 ${content.length.toLocaleString()} 个字符，超过单次 50,000 字符限制。请精简后重试。`)
+            setError(`发送已中止：输入内容达到 ${content.length.toLocaleString()} 个字符，超过单次 50,000 字符限制。请精简后重试。`)
             return
         }
 
+        setError(null)
         onSend(content, images)
         onContentChange('')
         setImages([])
@@ -57,6 +58,7 @@ export default function InputArea({ onSend, content, onContentChange, disabled, 
     }
 
     const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+        if (error) setError(null)
         onContentChange(e.target.value)
 
         if (textareaRef.current) {
@@ -129,29 +131,39 @@ export default function InputArea({ onSend, content, onContentChange, disabled, 
         const files = e.target.files
         if (!files) return
 
+        setError(null)
+        const errors: string[] = []
+
         const remainingSlots = MAX_IMAGES_PER_MESSAGE - images.length
         if (remainingSlots <= 0) {
-            alert(`单条消息最多支持 ${MAX_IMAGES_PER_MESSAGE} 张图片，请先移除已有图片后再上传。`)
+            setError(`单条消息最多支持 ${MAX_IMAGES_PER_MESSAGE} 张图片，请先移除已有图片后再上传。`)
             if (fileInputRef.current) fileInputRef.current.value = ''
             return
         }
 
         const selectedFiles = Array.from(files).slice(0, remainingSlots)
         if (files.length > remainingSlots) {
-            alert(`单条消息最多支持 ${MAX_IMAGES_PER_MESSAGE} 张图片，已自动忽略多余的 ${files.length - remainingSlots} 张。`)
+            errors.push(`单条消息最多支持 ${MAX_IMAGES_PER_MESSAGE} 张图片，已自动忽略多余的 ${files.length - remainingSlots} 张。`)
         }
 
         const validFiles: File[] = []
 
         for (const file of selectedFiles) {
+            if (!file.type.startsWith('image/')) {
+                errors.push(`文件 "${file.name}" 不是有效的图片格式，已自动忽略。`)
+                continue
+            }
             if (file.size > MAX_IMAGE_FILE_SIZE_MB * 1024 * 1024) {
-                alert(`图片 "${file.name}" 超过 ${MAX_IMAGE_FILE_SIZE_MB}MB，已自动忽略。`)
+                errors.push(`图片 "${file.name}" 超过 ${MAX_IMAGE_FILE_SIZE_MB}MB，已自动忽略。`)
                 continue
             }
             validFiles.push(file)
         }
 
         if (validFiles.length === 0) {
+            if (errors.length > 0) {
+                setError(errors.join(' '))
+            }
             if (fileInputRef.current) fileInputRef.current.value = ''
             return
         }
@@ -159,10 +171,14 @@ export default function InputArea({ onSend, content, onContentChange, disabled, 
         try {
             const compressedImages = await Promise.all(validFiles.map((file) => compressImage(file)))
             setImages((prev) => [...prev, ...compressedImages].slice(0, MAX_IMAGES_PER_MESSAGE))
-        } catch (error: unknown) {
-            console.error('Image upload failed:', error)
-            const errMsg = error instanceof Error ? error.message : '未知错误'
-            alert(`部分图片处理失败：${errMsg}`)
+            if (errors.length > 0) {
+                setError(errors.join(' '))
+            }
+        } catch (err: unknown) {
+            console.error('Image upload failed:', err)
+            const errMsg = err instanceof Error ? err.message : '未知错误'
+            errors.push(`部分图片处理失败：${errMsg}`)
+            setError(errors.join(' '))
         }
 
         if (fileInputRef.current) {
@@ -171,22 +187,42 @@ export default function InputArea({ onSend, content, onContentChange, disabled, 
     }
 
     const removeImage = (index: number) => {
+        if (error) setError(null)
         setImages((prev) => prev.filter((_, i) => i !== index))
     }
 
+    const uploadLabel = images.length >= MAX_IMAGES_PER_MESSAGE ? `最多上传 ${MAX_IMAGES_PER_MESSAGE} 张图片` : '上传图片'
+
     return (
         <div className={styles.inputContainer}>
+            {error && (
+                <div className={styles.errorNotice} role="alert">
+                    <span className={styles.errorText}>{error}</span>
+                    <button
+                        type="button"
+                        className={styles.errorDismissButton}
+                        onClick={() => setError(null)}
+                        aria-label="关闭错误提示"
+                        title="关闭错误提示"
+                    >
+                        <span aria-hidden="true">×</span>
+                    </button>
+                </div>
+            )}
+
             {images.length > 0 && (
                 <div className={styles.imagePreview}>
                     {images.map((img, index) => (
                         <div key={index} className={styles.previewItem}>
-                            <img src={img} alt="Preview" />
+                            <img src={img} alt={`已上传图片预览 ${index + 1}`} />
                             <button
+                                type="button"
                                 className={styles.removeButton}
                                 onClick={() => removeImage(index)}
+                                aria-label={`移除第 ${index + 1} 张图片`}
                                 title="移除图片"
                             >
-                                ×
+                                <span aria-hidden="true">×</span>
                             </button>
                         </div>
                     ))}
@@ -195,12 +231,14 @@ export default function InputArea({ onSend, content, onContentChange, disabled, 
 
             <div className={styles.inputWrapper}>
                 <button
+                    type="button"
                     className={styles.uploadButton}
                     onClick={() => fileInputRef.current?.click()}
-                    title={images.length >= MAX_IMAGES_PER_MESSAGE ? `最多上传 ${MAX_IMAGES_PER_MESSAGE} 张图片` : '上传图片'}
+                    aria-label={uploadLabel}
+                    title={uploadLabel}
                     disabled={disabled || images.length >= MAX_IMAGES_PER_MESSAGE}
                 >
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                         <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
                         <circle cx="8.5" cy="8.5" r="1.5" />
                         <polyline points="21 15 16 10 5 21" />
@@ -221,6 +259,7 @@ export default function InputArea({ onSend, content, onContentChange, disabled, 
                     ref={textareaRef}
                     className={styles.textarea}
                     placeholder="输入消息，Shift+Enter 换行"
+                    aria-label="消息输入框"
                     value={content}
                     onChange={handleTextChange}
                     onKeyDown={handleKeyDown}
@@ -229,17 +268,25 @@ export default function InputArea({ onSend, content, onContentChange, disabled, 
                 />
 
                 {disabled ? (
-                    <button className={styles.stopButton} onClick={onStop} title="停止生成">
-                        <div className={styles.stopSquare}></div>
+                    <button
+                        type="button"
+                        className={styles.stopButton}
+                        onClick={onStop}
+                        aria-label="停止生成"
+                        title="停止生成"
+                    >
+                        <div className={styles.stopSquare} aria-hidden="true"></div>
                     </button>
                 ) : (
                     <button
+                        type="button"
                         className={styles.sendButton}
                         onClick={handleSend}
                         disabled={!content.trim() && images.length === 0}
+                        aria-label="发送消息"
                         title="发送消息"
                     >
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                             <line x1="22" y1="2" x2="11" y2="13" />
                             <polygon points="22 2 15 22 11 13 2 9 22 2" />
                         </svg>

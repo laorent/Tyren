@@ -7,7 +7,7 @@
 // ============================================================
 
 import { startTransition, useState, useRef, useCallback } from 'react';
-import { Message, SSEEvent } from '@/lib/types';
+import { Message, SSEEvent, GroundingMetadata } from '@/lib/types';
 import { getAuthToken, resetAuthSession } from '@/lib/auth';
 
 const UPDATE_INTERVAL_MS = 120;
@@ -69,6 +69,79 @@ export function useChatStream({ messages, setMessages, searchEnabled, thinkingEn
     const isSendingRef = useRef(false);
 
     const streamAssistantResponse = useCallback(async (requestMessages: Message[], assistantMessageId: string) => {
+        let accumulatedContent = '';
+        let accumulatedThought = '';
+        let latestGrounding: GroundingMetadata | undefined;
+
+        const flushAssistantMessage = (useTransition: boolean) => {
+            const applyUpdate = () => {
+                setMessages(prev =>
+                    prev.map(msg =>
+                        msg.id === assistantMessageId
+                            ? {
+                                ...msg,
+                                content: accumulatedContent,
+                                thought: accumulatedThought || undefined,
+                                ...(latestGrounding !== undefined ? { grounding: latestGrounding } : {}),
+                            }
+                            : msg
+                    )
+                );
+            };
+
+            if (useTransition) {
+                startTransition(applyUpdate);
+            } else {
+                applyUpdate();
+            }
+        };
+
+        const processSSELines = (lines: string[], contextLabel: string): boolean => {
+            let hasUpdates = false;
+
+            for (const rawLine of lines) {
+                const line = rawLine.trimEnd();
+                if (line.trim() === '' || !line.startsWith('data: ')) continue;
+
+                const data = line.slice(6).trim();
+                if (data === '[DONE]') continue;
+
+                try {
+                    const parsed: SSEEvent = JSON.parse(data);
+
+                    if ('error' in parsed) {
+                        throw new Error(parsed.error);
+                    }
+                    if ('grounding' in parsed) {
+                        latestGrounding = parsed.grounding;
+                        startTransition(() => {
+                            setMessages(prev => prev.map(msg =>
+                                msg.id === assistantMessageId
+                                    ? { ...msg, grounding: parsed.grounding }
+                                    : msg
+                            ));
+                        });
+                    }
+                    if ('thought' in parsed) {
+                        accumulatedThought += parsed.thought;
+                        hasUpdates = true;
+                    }
+                    if ('content' in parsed) {
+                        accumulatedContent += parsed.content;
+                        hasUpdates = true;
+                    }
+                } catch (e) {
+                    if (e instanceof SyntaxError) {
+                        console.warn(`[Stream] ${contextLabel} parse error on line:`, line, e);
+                    } else {
+                        throw e;
+                    }
+                }
+            }
+
+            return hasUpdates;
+        };
+
         try {
             abortControllerRef.current = new AbortController();
             const authToken = getAuthToken();
@@ -127,8 +200,6 @@ export function useChatStream({ messages, setMessages, searchEnabled, thinkingEn
 
             if (!reader) throw new Error('No response body');
 
-            let accumulatedContent = '';
-            let accumulatedThought = '';
             let lastUpdateTime = 0;
             let lastFlushedContentLength = 0;
             let lastFlushedThoughtLength = 0;
@@ -144,46 +215,7 @@ export function useChatStream({ messages, setMessages, searchEnabled, thinkingEn
                 const lines = buffer.split('\n');
                 buffer = lines.pop() || '';
 
-                let hasUpdates = false;
-
-                for (const line of lines) {
-                    if (line.trim() === '') continue;
-                    if (!line.startsWith('data: ')) continue;
-
-                    const data = line.slice(6);
-                    if (data === '[DONE]') continue;
-
-                    try {
-                        const parsed: SSEEvent = JSON.parse(data);
-
-                        if ('error' in parsed) {
-                            throw new Error(parsed.error);
-                        }
-                        if ('grounding' in parsed) {
-                            startTransition(() => {
-                                setMessages(prev => prev.map(msg =>
-                                    msg.id === assistantMessageId
-                                        ? { ...msg, grounding: parsed.grounding }
-                                        : msg
-                                ));
-                            });
-                        }
-                        if ('thought' in parsed) {
-                            accumulatedThought += parsed.thought;
-                            hasUpdates = true;
-                        }
-                        if ('content' in parsed) {
-                            accumulatedContent += parsed.content;
-                            hasUpdates = true;
-                        }
-                    } catch (e) {
-                        if (e instanceof SyntaxError) {
-                            console.warn('[Stream] JSON parse error on line:', line, e);
-                        } else {
-                            throw e;
-                        }
-                    }
-                }
+                const hasUpdates = processSSELines(lines, 'JSON');
 
                 if (hasUpdates) {
                     const now = Date.now();
@@ -191,15 +223,7 @@ export function useChatStream({ messages, setMessages, searchEnabled, thinkingEn
                     const contentDelta = accumulatedContent.length - lastFlushedContentLength;
                     const thoughtDelta = accumulatedThought.length - lastFlushedThoughtLength;
                     if (elapsed > UPDATE_INTERVAL_MS || contentDelta >= MIN_CHARS_PER_FLUSH || thoughtDelta >= MIN_CHARS_PER_FLUSH) {
-                        startTransition(() => {
-                            setMessages(prev =>
-                                prev.map(msg =>
-                                    msg.id === assistantMessageId
-                                        ? { ...msg, content: accumulatedContent, thought: accumulatedThought }
-                                        : msg
-                                )
-                            );
-                        });
+                        flushAssistantMessage(true);
                         lastUpdateTime = now;
                         lastFlushedContentLength = accumulatedContent.length;
                         lastFlushedThoughtLength = accumulatedThought.length;
@@ -208,44 +232,19 @@ export function useChatStream({ messages, setMessages, searchEnabled, thinkingEn
             }
 
             // Process remaining buffer
-            if (buffer && buffer.trim()) {
-                const remainingLines = buffer.split('\n');
-                for (const line of remainingLines) {
-                    if (line.trim() === '' || !line.startsWith('data: ')) continue;
-                    const data = line.slice(6);
-                    if (data === '[DONE]') continue;
-                    try {
-                        const parsed: SSEEvent = JSON.parse(data);
-                        if ('grounding' in parsed) {
-                            startTransition(() => {
-                                setMessages(prev => prev.map(msg =>
-                                    msg.id === assistantMessageId
-                                        ? { ...msg, grounding: parsed.grounding }
-                                        : msg
-                                ));
-                            });
-                        }
-                        if ('thought' in parsed) accumulatedThought += parsed.thought;
-                        if ('content' in parsed) accumulatedContent += parsed.content;
-                    } catch (e) {
-                        console.warn('[Stream] Final buffer parse error:', e);
-                    }
-                }
+            buffer += decoder.decode();
+            if (buffer.trim()) {
+                processSSELines(buffer.split('\n'), 'Final buffer');
             }
 
             // Final sync
-            startTransition(() => {
-                setMessages(prev =>
-                    prev.map(msg =>
-                        msg.id === assistantMessageId
-                            ? { ...msg, content: accumulatedContent, thought: accumulatedThought }
-                            : msg
-                    )
-                );
-            });
+            flushAssistantMessage(true);
         } catch (error: unknown) {
             if (error instanceof Error && error.name === 'AbortError') {
                 console.log('[Stream] Request aborted');
+                if (accumulatedContent || accumulatedThought || latestGrounding !== undefined) {
+                    flushAssistantMessage(false);
+                }
             } else {
                 const errorMessage = normalizeDisplayError(error);
                 console.error('[Stream] Error:', errorMessage);

@@ -78,6 +78,11 @@
     transform: scale(1.05);
 }
 
+.controlButton:focus-visible {
+    outline: 2px solid #667eea;
+    outline-offset: 2px;
+}
+
 .controlButton.active {
     background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
     border-color: transparent;
@@ -88,8 +93,66 @@
     flex-shrink: 0;
 }
 
-.controlLabel {
-    white-space: nowrap;
+.clearConfirmBar {
+    max-width: 1200px;
+    margin: 12px auto 0;
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.clearConfirmText {
+    font-size: 14px;
+    color: var(--text-primary);
+    font-weight: 500;
+}
+
+.clearConfirmActions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.clearCancelButton,
+.clearConfirmButton {
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.clearCancelButton {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+}
+
+.clearCancelButton:hover {
+    background: var(--border-color);
+}
+
+.clearConfirmButton {
+    background: var(--error);
+    border: 1px solid transparent;
+    color: #ffffff;
+}
+
+.clearConfirmButton:hover {
+    filter: brightness(0.92);
+}
+
+.clearCancelButton:focus-visible,
+.clearConfirmButton:focus-visible {
+    outline: 2px solid #667eea;
+    outline-offset: 2px;
 }
 
 .main {
@@ -123,12 +186,10 @@
         font-size: 18px;
     }
 
-    .controlLabel {
-        display: none;
-    }
-
     .controlButton {
-        padding: 8px 12px;
+        width: 36px;
+        height: 36px;
+        padding: 0;
     }
 
     .footer {
@@ -155,12 +216,19 @@
     }
 
     .controlButton {
-        padding: 6px 10px;
+        width: 34px;
+        height: 34px;
+        padding: 0;
     }
 
     .controlButton svg {
         width: 18px;
         height: 18px;
+    }
+
+    .clearConfirmBar {
+        margin-top: 10px;
+        padding: 8px 10px;
     }
 
     .footer {

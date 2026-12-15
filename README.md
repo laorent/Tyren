@@ -19,7 +19,7 @@ Tyren 是一个**高性能**的 AI 对话助手，基于 **Next.js 16 (App Route
 - **Hydration 优化**: 彻底消除水合警告，首屏秒开，支持智能主题（亮色/暗色）无缝切换。
 
 ### 🛡️ 工业级安全与隐私
-- **SHA-256 哈希授权**: 采用基于 `WEB_ACCESS_PASSWORD` 派生密钥的哈希 Token 签发机制，Token 默认有效期为 24 小时，可通过 `AUTH_TOKEN_TTL_HOURS` 调整；配合延迟防御抵御时序攻击，杜绝常规越权。
+- **HMAC-SHA256 签名授权**: 采用基于 `WEB_ACCESS_PASSWORD` 派生密钥的 HMAC-SHA256 Token 签发与校验机制，Token 默认有效期为 24 小时，可通过 `AUTH_TOKEN_TTL_HOURS` 调整；配合常量时间密码比对与按 IP 限流防御暴力破解。
 - **服务端强校验**: 全链路异步 Token 验证，确保 API 安全性。
 - **零阻塞本地存储**: 使用 **IndexedDB** 持久化聊天历史，避免 localStorage 的 5MB 限制与主线程阻塞问题。当前实现会保留上传图片数据，以便刷新后恢复完整会话。
 
@@ -32,7 +32,7 @@ Tyren 是一个**高性能**的 AI 对话助手，基于 **Next.js 16 (App Route
 
 ## ⚒️ 快速部署 (Vercel)
 
-聊天接口使用 Edge Runtime，项目可部署到 Vercel，只需以下三步：
+聊天接口使用 Node.js Runtime（`maxDuration = 120`），项目可部署到 Vercel，只需以下三步：
 
 1. **Fork** 仓库并导入 Vercel。
 2. 在 Vercel Dashboard 中配置以下环境变量：
@@ -74,4 +74,4 @@ npm run dev
 3. **PC (Chrome/Edge)**: 点击地址栏右侧的安装图标。
 
 ---
-*Built with passion using Next.js 15, React 19, & Google Gemini.*
+*Built with passion using Next.js 16, React 19, & Google Gemini.*
