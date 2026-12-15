@@ -9,9 +9,8 @@ out/
 dist/
 build/
 
-# Environment variables
-.env
-.env*.local
+# Environment variables (keep only the safe template)
+.env*
 !.env.example
 
 # Logs
@@ -33,6 +32,12 @@ Thumbs.db
 
 # Local Codex workspace metadata
 .codex/
+
+# Keep local engineering notes and verification artifacts off GitHub
+/AGENTS.md
+/docs/ai-engineering/
+/tests/
+/vitest.config.mts
 
 # Hosting provider metadata
 .vercel/
