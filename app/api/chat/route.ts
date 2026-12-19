@@ -160,7 +160,7 @@ function classifyError(error: unknown): ClassifiedError {
     }
 
     if (raw.includes('model not found') || raw.includes('NOT_FOUND')) {
-        return { status: 404, message: '未找到当前配置的模型。请检查 GEMINI_MODEL 或 GEMINI_THINKING_MODEL 是否可用。', isTransient: false }
+        return { status: 404, message: '未找到当前配置的模型。请检查 GEMINI_MODEL、GEMINI_SEARCH_MODEL 或 GEMINI_THINKING_MODEL 是否可用。', isTransient: false }
     }
 
     if (raw.includes('finishReason: SAFETY') || raw.includes('SAFETY') || raw.includes('prompt blocked:')) {
@@ -223,9 +223,12 @@ export async function POST(req: Request) {
         const { messages, searchEnabled, thinkingEnabled } = body
 
         const apiKey = process.env.GEMINI_API_KEY
+        const defaultModel = process.env.GEMINI_MODEL || DEFAULT_MODEL
         const activeModel = thinkingEnabled
             ? (process.env.GEMINI_THINKING_MODEL || DEFAULT_THINKING_MODEL)
-            : (process.env.GEMINI_MODEL || DEFAULT_MODEL)
+            : searchEnabled
+                ? (process.env.GEMINI_SEARCH_MODEL || defaultModel)
+                : defaultModel
 
         if (!apiKey) {
             return new Response(JSON.stringify({ error: '模型 API Key 未配置。请在环境变量中设置 GEMINI_API_KEY。' }), {

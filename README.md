@@ -83,8 +83,11 @@ npm run dev
 | `WEB_ACCESS_PASSWORD` | 是 | — | 访问 Tyren 登录页面时使用的密码。 |
 | `AUTH_TOKEN_TTL_HOURS` | 否 | `24` | 登录 Token 的有效时长，单位为小时。 |
 | `GEMINI_MODEL` | 否 | `gemini-2.5-flash` | 普通对话使用的模型。 |
+| `GEMINI_SEARCH_MODEL` | 否 | 与 `GEMINI_MODEL` 相同 | 开启联网搜索时使用的模型；可单独设置。 |
 | `GEMINI_THINKING_MODEL` | 否 | `gemini-3.7-flash` | 思考模式使用的模型。 |
 | `GEMINI_THINKING_LEVEL` | 否 | `high` | 思考模式等级，可设为 `low`、`medium` 或 `high`。 |
+
+模型选择顺序：开启思考模式时使用 `GEMINI_THINKING_MODEL`；否则，开启联网搜索时使用 `GEMINI_SEARCH_MODEL`，未设置则回退到 `GEMINI_MODEL`；两种模式都关闭时使用 `GEMINI_MODEL`。思考模式和联网搜索同时开启时，思考模型优先，搜索功能仍会启用。
 
 请勿将真实 Key 或密码提交到 Git。`.env*` 文件已由 `.gitignore` 忽略，`.env.example` 仅包含占位值。
 
